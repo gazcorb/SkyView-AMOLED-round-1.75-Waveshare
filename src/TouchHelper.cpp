@@ -192,10 +192,9 @@ void tapHandler(int x, int y)
     && (TFT_view_mode == VIEW_MODE_TEXT || (TFT_view_mode == VIEW_MODE_RADAR && !hasFix))) 
   {
     PRINTLN("Going to SettingsPage ");
-    settings_page_num = 1;
     settings_page();
   }
-  else if (TFT_view_mode == VIEW_MODE_SETTINGS && settings_page_num == 1 && LCD_WIDTH - x > 340 && LCD_WIDTH - x < 410 && LCD_HEIGHT - y > 340 && LCD_HEIGHT - y < 415)
+  else if (TFT_view_mode == VIEW_MODE_SETTINGS && LCD_WIDTH - x > 340 && LCD_WIDTH - x < 410 && LCD_HEIGHT - y > 340 && LCD_HEIGHT - y < 415)
   {
     //Sleep device and wake up on button press wake up button is PIN 0
     LOG_INFO("Going to sleep from settings page...");
@@ -210,20 +209,12 @@ void tapHandler(int x, int y)
   else if (LCD_WIDTH - x > 130 && LCD_WIDTH - x < 340 && LCD_HEIGHT - y > 390 && LCD_HEIGHT - y < 450
     && TFT_view_mode == VIEW_MODE_SETTINGS) 
   {
-    //Back button - from BLE page return to settings page 1, otherwise go back to previous view
+    // Back button - go back to the previous view
     PRINTLN("Going Back to previous page ");
-    if (settings_page_num == 2)
-    {
-      settings_page_num = 1;
-      settings_page();
-    }
-    else
-    {
-      TFT_Mode(true);
-    }
+    TFT_Mode(true);
   } 
   else if (LCD_WIDTH - x > 320 && LCD_WIDTH - x < 400 && LCD_HEIGHT - y > 110 && LCD_HEIGHT - y < 170
-    && TFT_view_mode == VIEW_MODE_SETTINGS && settings_page_num == 1) 
+    && TFT_view_mode == VIEW_MODE_SETTINGS) 
   {
     //Traffic Filter +- 500m
     PRINTLN("Changing Traffic Filter +- 500m ");
@@ -238,7 +229,7 @@ void tapHandler(int x, int y)
       settings_page();
     }
   } 
-  else if (LCD_WIDTH - x > 320 && LCD_WIDTH - x < 400 && LCD_HEIGHT - y > 227 && LCD_HEIGHT - y < 290 && TFT_view_mode == VIEW_MODE_SETTINGS && settings_page_num == 1) 
+  else if (LCD_WIDTH - x > 320 && LCD_WIDTH - x < 400 && LCD_HEIGHT - y > 227 && LCD_HEIGHT - y < 290 && TFT_view_mode == VIEW_MODE_SETTINGS) 
   {
     //Radar Orientation North Up / Track Up
     PRINTLN("Changing Radar Orientation North Up / Track Up ");
@@ -253,7 +244,7 @@ void tapHandler(int x, int y)
       settings_page();
     }
   } 
-  else if (LCD_WIDTH - x > 320 && LCD_WIDTH - x < 400 && LCD_HEIGHT - y > 290 && LCD_HEIGHT - y < 350 && TFT_view_mode == VIEW_MODE_SETTINGS && settings_page_num == 1) 
+  else if (LCD_WIDTH - x > 320 && LCD_WIDTH - x < 400 && LCD_HEIGHT - y > 290 && LCD_HEIGHT - y < 350 && TFT_view_mode == VIEW_MODE_SETTINGS) 
   {
     //Enable Labels (Initials)
     PRINTLN("Toggle Labels ");
@@ -270,7 +261,7 @@ void tapHandler(int x, int y)
       settings_page();
     }
   } 
-  else if (LCD_WIDTH - x > 320 && LCD_WIDTH - x < 400 && LCD_HEIGHT - y > 170 && LCD_HEIGHT - y < 230 && TFT_view_mode == VIEW_MODE_SETTINGS && settings_page_num == 1) 
+  else if (LCD_WIDTH - x > 320 && LCD_WIDTH - x < 400 && LCD_HEIGHT - y > 170 && LCD_HEIGHT - y < 230 && TFT_view_mode == VIEW_MODE_SETTINGS) 
   {
     //Show Compass Page
     PRINTLN("Changing Compass View ");
@@ -301,54 +292,6 @@ void tapHandler(int x, int y)
       PRINTLN("Unlocking focus from current target ");
     }
     TFTTimeMarker = 0; // Force update of the display
-  }
-  else if (TFT_view_mode == VIEW_MODE_SETTINGS && settings_page_num == 2)
-  {
-    // BLE Manager page touch handlers
-
-    // Disconnect button (x: 58-148, y: 72-120)
-    if (LCD_WIDTH - x >= 58 && LCD_WIDTH - x <= 148 && LCD_HEIGHT - y >= 72 && LCD_HEIGHT - y <= 120)
-    {
-      if (ESP32_BT_ctl.status == BT_STATUS_CON)
-      {
-        PRINTLN("BLE Disconnect button pressed");
-        ESP32_BT_ctl.command = BT_CMD_DISCONNECT;
-        ble_manager_page();
-      }
-    }
-    
-    // Scan button (physical x: 164-334, y: 72-120)
-    else if (LCD_WIDTH - x >= 164 && LCD_WIDTH - x <= 334 && LCD_HEIGHT - y >= 72 && LCD_HEIGHT - y <= 120)
-    {
-      PRINTLN("BLE Scan button pressed");
-      start_ble_scan();
-      ble_manager_page();
-    }
-    // Add button for each row (check this before row selection)
-    else if (LCD_WIDTH - x >= 292 && LCD_WIDTH - x <= 334 && LCD_HEIGHT - y >= 158 && LCD_HEIGHT - y <= 334)
-    {
-      int device_index = (LCD_HEIGHT - y - 158) / 44;
-      if (device_index >= 0 && device_index < ble_scan_results.size() && device_index < 4)
-      {
-        PRINTLN("Adding BLE device: " + ble_scan_results[device_index]);
-        addAllowedBLEDevice(ble_scan_results[device_index]);
-        ble_selected_device = -1;
-        ble_device_added = true;
-        ble_add_confirmation_time = millis();
-        ble_manager_page(); // Refresh display
-      }
-    }
-    // Device selection (max 4 shown)
-    else if (LCD_WIDTH - x >= 42 && LCD_WIDTH - x <= 336 && LCD_HEIGHT - y >= 158 && LCD_HEIGHT - y <= 334)
-    {
-      int device_index = (LCD_HEIGHT - y - 158) / 44;
-      if (device_index >= 0 && device_index < ble_scan_results.size() && device_index < 4)
-      {
-        PRINTLN("BLE Device selected: " + String(device_index));
-        ble_selected_device = device_index;
-        ble_manager_page(); // Update display
-      }
-    }
   }
   else if (TFT_view_mode == VIEW_MODE_RADAR) 
   {
@@ -422,15 +365,7 @@ void touchTask(void *parameter)
               if (deltaX > 30) 
               {
                 LOG_DEBUG("Swipe Left");
-                if (TFT_view_mode == VIEW_MODE_SETTINGS)
-                {
-                  // Navigate to next settings page (only if BLE is the connection type)
-                  if (settings_page_num < 2 && settings->connection == CON_BLUETOOTH_LE) {
-                    settings_page_num++;
-                    settings_page();
-                  }
-                }
-                else
+                if (TFT_view_mode != VIEW_MODE_SETTINGS)
                 {
                   TFT_Mode(true);
                 }
@@ -438,15 +373,7 @@ void touchTask(void *parameter)
               else if (deltaX < -30) 
               {
                 LOG_DEBUG("Swipe Right");
-                if (TFT_view_mode == VIEW_MODE_SETTINGS)
-                {
-                  // Navigate to previous settings page
-                  if (settings_page_num > 1) {
-                    settings_page_num--;
-                    settings_page();
-                  }
-                }
-                else
+                if (TFT_view_mode != VIEW_MODE_SETTINGS)
                 {
                   TFT_Mode(false);
                 }

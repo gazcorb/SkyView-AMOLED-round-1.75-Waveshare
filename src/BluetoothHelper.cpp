@@ -51,7 +51,6 @@ unsigned long lastBatteryCheck = 0;
 const unsigned long batteryPollInterval = 60000;  // Check every 60 seconds
 static String connectedBLEDeviceName = "";
 static unsigned long bleManualDisconnectUntil = 0;
-static int lastBleStatusForUi = BT_STATUS_NC;
 
 static bool isManualDisconnectCooldownActive()
 {
@@ -495,17 +494,6 @@ static void ESP32_Bluetooth_loop()
 
         BT_TimeMarker = millis();
       }
-
-#if defined(USE_TFT)
-      if (ESP32_BT_ctl.status != lastBleStatusForUi)
-      {
-        lastBleStatusForUi = ESP32_BT_ctl.status;
-        if (TFT_view_mode == VIEW_MODE_SETTINGS && settings_page_num == 2)
-        {
-          ble_manager_page();
-        }
-      }
-#endif
 
       // notify changed value
       // bluetooth stack will go into congestion, if too many packets are sent

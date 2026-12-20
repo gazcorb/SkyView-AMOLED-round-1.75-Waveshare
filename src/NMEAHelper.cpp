@@ -326,6 +326,7 @@ void NMEA_setup()
       break;
     case CON_NONE:
     case CON_WIFI_UDP:
+    case CON_WIFI_STRATUX:
     default:
       break;
     }
@@ -467,6 +468,7 @@ void NMEA_loop()
     }
     break;
   case CON_WIFI_UDP:
+  case CON_WIFI_STRATUX:
     size = SoC->WiFi_Receive_UDP((uint8_t *) UDPpacketBuffer, sizeof(UDPpacketBuffer));
     if (size > 0) {
       for (size_t i=0; i < size; i++) {

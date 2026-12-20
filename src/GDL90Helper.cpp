@@ -253,6 +253,7 @@ void GDL90_setup()
       break;
     case CON_NONE:
     case CON_WIFI_UDP:
+    case CON_WIFI_STRATUX:
     default:
       break;
     }
@@ -345,14 +346,20 @@ void GDL90_loop()
     }
     break;
   case CON_WIFI_UDP:
+  case CON_WIFI_STRATUX:
     size = SoC->WiFi_Receive_UDP((uint8_t *) UDPpacketBuffer, sizeof(UDPpacketBuffer));
     if (size > 0) {
       for (size_t i=0; i < size; i++) {
         char c = UDPpacketBuffer[i];
-        if (settings->bridge == BRIDGE_SERIAL)
-            GDL90_bridge_buffer(c);   // only output complete sentences
-        else
-            Serial.print(c);          // as received, unfiltered
+        // Stratux sends a continuous GDL90 stream; echoing every byte to the USB
+        // serial console would flood it and can block the main loop (the same
+        // loop that has to answer Stratux's sleep-detection pings).
+        if (settings->connection != CON_WIFI_STRATUX) {
+          if (settings->bridge == BRIDGE_SERIAL)
+              GDL90_bridge_buffer(c);   // only output complete sentences
+          else
+              Serial.print(c);          // as received, unfiltered
+        }
         GDL90_Parse_Character(c);
       }
       GDL90_Data_TimeMarker = millis();

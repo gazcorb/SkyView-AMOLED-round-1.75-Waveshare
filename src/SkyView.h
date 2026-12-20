@@ -120,7 +120,8 @@ enum
 	CON_WIFI_TCP,
 	CON_BLUETOOTH_SPP,
 	CON_BLUETOOTH_LE,
-	CON_FILE // NMEA file based for debugging
+	CON_FILE, // NMEA file based for debugging
+	CON_WIFI_STRATUX
 };
 
 enum

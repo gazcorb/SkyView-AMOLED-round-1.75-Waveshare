@@ -327,6 +327,12 @@ void setup()
   PRINTLN("Intializing I2S and ES8311 audio module... ");
   SetupSound();
 #endif /* ES8311_AUDIO */
+
+  // Stratux WiFi mode always speaks GDL90.
+  if (settings->connection == CON_WIFI_STRATUX) {
+    settings->protocol = PROTOCOL_GDL90;
+  }
+
   switch (settings->protocol)
   {
   case PROTOCOL_GDL90:

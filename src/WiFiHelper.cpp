@@ -168,6 +168,55 @@ void WiFiStationDisconnected(arduino_event_id_t event, arduino_event_info_t info
 }
 #endif
 
+// Stratux GDL90 WiFi mode.
+//
+// Stratux forwards GDL90 to every DHCP client on UDP port 4000 and tracks
+// each client's sleep state with ICMP Echo requests. If a client does not
+// answer those requests for 10 s Stratux marks it sleeping and stops sending
+// the normal GDL90 traffic; an ICMP port-unreachable from the client makes
+// Stratux throttle it for 15 s. Stratux's default AP is open and its SSID
+// starts with "Stratux" (upstream default: "Stratux"); scan for it and join.
+// WiFi.setSleep(false) is set in WiFi_setup() so lwIP's ping replies are
+// prompt, and the UDP socket stays bound for the whole session.
+static bool WiFi_StratuxConnect()
+{
+  int16_t found = WiFi.scanNetworks(false, true);
+  int16_t best = -1;
+  int32_t bestRssi = -1000;
+  wifi_auth_mode_t bestAuth = WIFI_AUTH_OPEN;
+  char bestSsid[33] = "";
+
+  for (int16_t i = 0; i < found; i++) {
+    String ssid = WiFi.SSID(i);
+    if (ssid.length() == 0) continue;
+    String lower = ssid;
+    lower.toLowerCase();
+    if (lower.startsWith("stratux") && (int32_t)WiFi.RSSI(i) > bestRssi) {
+      best = i;
+      bestRssi = WiFi.RSSI(i);
+      bestAuth = WiFi.encryptionType(i);
+      ssid.toCharArray(bestSsid, sizeof(bestSsid));
+    }
+  }
+  WiFi.scanDelete();
+
+  if (best < 0) {
+    Serial.println(F("Stratux: no Stratux WiFi network found, retrying..."));
+    return false;
+  }
+
+  Serial.print(F("Stratux: connecting to SSID '"));
+  Serial.print(bestSsid);
+  Serial.println(F("'..."));
+
+  if (bestAuth == WIFI_AUTH_OPEN) {
+    WiFi.begin(bestSsid);
+  } else {
+    WiFi.begin(bestSsid, settings->key);
+  }
+  return true;
+}
+
 void WiFi_setup()
 {
 
@@ -181,10 +230,21 @@ void WiFi_setup()
   Serial.println("Hostname: " + host_name);
 
   WiFiMode_t mode = (settings->connection == CON_WIFI_UDP ||
-                     settings->connection == CON_WIFI_TCP ) ?
+                     settings->connection == CON_WIFI_TCP ||
+                     settings->connection == CON_WIFI_STRATUX ) ?
                      WIFI_AP_STA : WIFI_AP;
                      // note: WIFI_AP_STA, not WIFI_STA
   WiFi.mode(mode);
+
+  if (settings->connection == CON_WIFI_UDP ||
+      settings->connection == CON_WIFI_TCP ||
+      settings->connection == CON_WIFI_STRATUX) {
+    // Keep the station radio awake: Stratux marks a client as sleeping (and
+    // stops sending GDL90 traffic) when the client does not answer the ICMP
+    // Echo requests Stratux sends to every client IP every 5 s. With modem
+    // sleep enabled the ESP32's replies can be delayed or dropped.
+    WiFi.setSleep(false);
+  }
 
   SoC->WiFi_setOutputPower(WIFI_TX_POWER_MED); // 10 dB
   // WiFi.setOutputPower(0); // 0 dB
@@ -216,18 +276,23 @@ void WiFi_setup()
   Serial.print(F("Soft-AP IP address: "));
   Serial.println(WiFi.softAPIP());
 
-  if (settings->connection == CON_WIFI_UDP) {
-    switch (settings->protocol)
-    {
-    case PROTOCOL_NMEA:
-      UDP_Data_Port = NMEA_UDP_PORT;
-      break;
-    case PROTOCOL_GDL90:
+  if (settings->connection == CON_WIFI_UDP || settings->connection == CON_WIFI_STRATUX) {
+    if (settings->connection == CON_WIFI_STRATUX) {
+      // Stratux emits GDL90 to every DHCP client on UDP 4000.
       UDP_Data_Port = GDL90_DST_PORT;
-      break;
-    default:
-      UDP_Data_Port = 0;
-      break;
+    } else {
+      switch (settings->protocol)
+      {
+      case PROTOCOL_NMEA:
+        UDP_Data_Port = NMEA_UDP_PORT;
+        break;
+      case PROTOCOL_GDL90:
+        UDP_Data_Port = GDL90_DST_PORT;
+        break;
+      default:
+        UDP_Data_Port = 0;
+        break;
+      }
     }
 
     if (UDP_Data_Port) {
@@ -238,13 +303,19 @@ void WiFi_setup()
   }
 
   if (settings->connection == CON_WIFI_UDP ||
-      settings->connection == CON_WIFI_TCP ) {
+      settings->connection == CON_WIFI_TCP ||
+      settings->connection == CON_WIFI_STRATUX) {
     trim_in_place(settings->server);
     trim_in_place(settings->key);
 
-    if (strnlen(settings->server, sizeof(settings->server)) > 0 &&
-        strnlen(settings->key,  sizeof(settings->key))  > 0) {
-      WiFi.begin(settings->server, settings->key);
+    if (settings->connection == CON_WIFI_STRATUX) {
+      WiFi_StratuxConnect();
+    } else if (strnlen(settings->server, sizeof(settings->server)) > 0) {
+      if (strnlen(settings->key, sizeof(settings->key)) > 0) {
+        WiFi.begin(settings->server, settings->key);
+      } else {
+        WiFi.begin(settings->server);   // open network (blank password)
+      }
 
       Serial.print(F("Waiting for WiFi connection to "));
       Serial.print(settings->server);
@@ -263,7 +334,28 @@ void WiFi_setup()
 
 void WiFi_loop()
 {
-  if (settings->connection == CON_WIFI_UDP ||
+  if (settings->connection == CON_WIFI_STRATUX) {
+    if (WiFi.status() == WL_CONNECTED) {
+      if (WiFi_STA_connected == false) {
+        WiFi_STA_connected = true;
+        WiFi_STA_trying = false;
+        Serial.print(F("Connected to Stratux WiFi "));
+        Serial.print(WiFi.SSID());
+        Serial.print(F(", IP address: "));
+        Serial.println(WiFi.localIP());
+      }
+    } else {
+      if (WiFi_STA_connected == true) {
+        WiFi_STA_connected = false;
+        Serial.println(F("Disconnected from Stratux WiFi"));
+        WiFi_STA_TimeMarker = millis();
+      }
+      if (millis() - WiFi_STA_TimeMarker > 10000) {
+        WiFi_STA_TimeMarker = millis();
+        WiFi_StratuxConnect();
+      }
+    }
+  } else if (settings->connection == CON_WIFI_UDP ||
       settings->connection == CON_WIFI_TCP ) {
     if (WiFi.status() == WL_CONNECTED) {
       if (WiFi_STA_connected == false) {
@@ -341,7 +433,8 @@ bool WiFi_IsConnected()
 
 void WiFi_fini()
 {
-  if (settings->connection == CON_WIFI_UDP && UDP_Data_Port) {
+  if ((settings->connection == CON_WIFI_UDP ||
+       settings->connection == CON_WIFI_STRATUX) && UDP_Data_Port) {
     Uni_Udp.stop();
   }
 

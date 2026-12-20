@@ -636,6 +636,7 @@ void handleSettings() {
 <select name='connection'>\
 <option %s value='%d'>Serial</option>\
 <option %s value='%d'>WiFi UDP</option>\
+<option %s value='%d'>Stratux WiFi (GDL90 UDP)</option>\
 <!-- option %s value='%d'>Bluetooth SPP</option -->\
 <option %s value='%d'>Bluetooth LE</option>\
 <!-- option %s value='%d'>NMEA File</option -->\
@@ -662,6 +663,7 @@ void handleSettings() {
 <option %s value='%d'>57600</option>"),
   (settings->connection == CON_SERIAL        ? "selected" : ""), CON_SERIAL,
   (settings->connection == CON_WIFI_UDP      ? "selected" : ""), CON_WIFI_UDP,
+  (settings->connection == CON_WIFI_STRATUX  ? "selected" : ""), CON_WIFI_STRATUX,
   (settings->connection == CON_BLUETOOTH_SPP ? "selected" : ""), CON_BLUETOOTH_SPP,
   (settings->connection == CON_BLUETOOTH_LE  ? "selected" : ""), CON_BLUETOOTH_LE,
   (settings->connection == CON_FILE          ? "selected" : ""), CON_FILE,
@@ -986,18 +988,21 @@ void handleRoot() {
     settings->connection == CON_SERIAL        ? "Serial" :
     settings->connection == CON_BLUETOOTH_SPP ? "Bluetooth SPP" :
     settings->connection == CON_BLUETOOTH_LE  ? "Bluetooth LE" :
+    settings->connection == CON_WIFI_STRATUX  ? "Stratux WiFi (GDL90 UDP)" :
     settings->connection == CON_WIFI_UDP      ? "WiFi" : "NONE"
   );
 
   switch (settings->connection)
   {
   case CON_WIFI_UDP:
+  case CON_WIFI_STRATUX:
     appendFormatP(
       PSTR("\
   <tr><th align=left>Link partner</th><td align=right>%s</td></tr>\
   <tr><th align=left>Link status</th><td align=right>%s established</td></tr>\
   <tr><th align=left>Assigned IP address</th><td align=right>%s</td></tr>"),
-      settings->server && strlen(settings->server) > 0 ? settings->server : "NOT SET",
+      settings->connection == CON_WIFI_STRATUX ? WiFi.SSID().c_str() :
+        (settings->server && strlen(settings->server) > 0 ? settings->server : "NOT SET"),
       WiFi.status() == WL_CONNECTED ? "" : "not",
       WiFi.localIP().toString().c_str()
     );
@@ -1214,6 +1219,11 @@ void handleInput()
       server.arg(i).toCharArray(buf, sizeof(buf));
       settings->team = strtoul(buf, NULL, 16);
     }
+  }
+
+  // Stratux WiFi mode always uses GDL90
+  if (settings->connection == CON_WIFI_STRATUX) {
+    settings->protocol = PROTOCOL_GDL90;
   }
 
   // disallow wireless->wireless bridge
